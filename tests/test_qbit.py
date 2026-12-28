@@ -47,6 +47,8 @@ class FakeQbit:
             case "torrents/renameFile":
                 names = self.files[infohash]
                 names[names.index(form["oldPath"])] = form["newPath"]
+            case "torrents/rename":
+                next(t for t in self.torrents if t["hash"] == infohash)["name"] = form["name"]
             case "torrents/filePrio":
                 for i in form["id"].split("|"):
                     self.priorities.setdefault(infohash, {})[int(i)] = int(form["priority"])
@@ -68,6 +70,7 @@ class FakeQbit:
         ("cover_[01].jpg", 2, 0, None),
         ("Show_[HEVC].mkv", 2, 0, None),
         ("Show [01]/README", 2, 0, None),
+        ("Show Part 2 [x]/Show_Part_2_[HEVC].nfo", 1, 0, "Show Part_2 [x]/Show_Part_2_[HEVC].nfo"),
     ],
 )
 def test_plan_renames(path, season, offset, expected):
@@ -122,6 +125,20 @@ def test_worker_renames_only_aniliberty_series(tvdb):
     }
     assert sorted(lookups) == ["fake", "kimetsu", "magnet", "movie"]  # once each
     assert ("torrents/files", "foreign") not in fake.requests
+
+
+def test_worker_hides_part_number_from_sonarr(tvdb):
+    fake = FakeQbit(
+        [{"hash": "x", "name": "Show 2nd Season Part 2 - AniLiberty"}],
+        {"x": ["Show 2nd Season Part 2 - AniLiberty/Show_Part_2_[02].mkv"]},
+    )
+
+    async def lookup(_):
+        return tv_item(64503)
+
+    asyncio.run(Worker(fake.client(), Selections(), lookup).run_once())
+    assert fake.torrents[0]["name"] == "Show 2nd Season Part_2 - AniLiberty"
+    assert fake.files["x"] == ["Show 2nd Season Part_2 - AniLiberty/Show_Part_2_S02E14.mkv"]
 
 
 def test_worker_applies_selections():

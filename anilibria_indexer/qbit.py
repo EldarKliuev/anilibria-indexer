@@ -27,6 +27,9 @@ log = logging.getLogger(__name__)
 ANILIBERTY_RE = re.compile(r"anili(bria|berty)|libria\.fun", re.IGNORECASE)
 # File already carries SxxEyy (renamed earlier or by hand)
 SEASON_EPISODE_RE = re.compile(r"S[0-9]{1,2}E[0-9]{1,4}", re.IGNORECASE)
+# Sonarr reads "2nd Season Part 2" in a torrent or folder name as episode 2 and refuses to
+# import S02E14 from it, but ignores "Part_2"
+PART_RE = re.compile(r"\bpart[ .-]?(?=[0-9])", re.IGNORECASE)
 
 # A grab that never reached qBittorrent is forgotten after this time
 PENDING_TTL = timedelta(hours=24)
@@ -82,6 +85,9 @@ class Client:
     async def rename_file(self, infohash: str, old: str, new: str) -> None:
         data = {"hash": infohash, "oldPath": old, "newPath": new}
         await self._request("POST", "renameFile", data=data)
+
+    async def rename_torrent(self, infohash: str, name: str) -> None:
+        await self._request("POST", "rename", data={"hash": infohash, "name": name})
 
     async def set_priority(self, infohash: str, ids: list[int], priority: int) -> None:
         """0 = do not download, 1 = normal."""
@@ -165,23 +171,31 @@ selections = Selections(
 )
 
 
-def plan_renames(paths: list[str], season: int, offset: int) -> list[tuple[str, str]]:
-    """(old, new) paths with "[NN]" replaced by SxxEyy.
-
-    Nothing to do for S01 without offset: Sonarr resolves plain numbers of the first season.
-    """
+def _tag_episode(name: str, season: int, offset: int) -> str:
+    """Replaces "[NN]" in an episode file name with SxxEyy."""
+    # Sonarr resolves plain numbers of the first season itself
     if season < 1 or (season == 1 and offset == 0):
-        return []
+        return name
+    stem, dot, ext = name.rpartition(".")
+    match = FILE_EPISODE_RE.search(stem)
+    if not match or dot + ext.lower() not in MEDIA_EXTENSIONS or SEASON_EPISODE_RE.search(stem):
+        return name
+    tag = f"S{season:02d}E{int(match[1]) + offset:02d}"
+    return stem[: match.start()] + tag + stem[match.end() :] + dot + ext
+
+
+def plan_renames(paths: list[str], season: int, offset: int) -> list[tuple[str, str]]:
+    """(old, new) paths of the files to rename.
+
+    The folder is changed together with the file: qBittorrent 4.6 applies renames
+    asynchronously, and a separate folder rename would undo the file ones.
+    """
     renames = []
     for path in paths:
         folder, slash, name = path.rpartition("/")
-        stem, dot, ext = name.rpartition(".")
-        if dot + ext.lower() not in MEDIA_EXTENSIONS or SEASON_EPISODE_RE.search(stem):
-            continue
-        if match := FILE_EPISODE_RE.search(stem):
-            tag = f"S{season:02d}E{int(match[1]) + offset:02d}"
-            stem = stem[: match.start()] + tag + stem[match.end() :]
-            renames.append((path, folder + slash + stem + dot + ext))
+        new = PART_RE.sub("Part_", folder) + slash + _tag_episode(name, season, offset)
+        if new != path:
+            renames.append((path, new))
     return renames
 
 
@@ -266,6 +280,9 @@ class Worker:
                 for old, new in plan_renames([f["name"] for f in files], tv.season, tv.offset):
                     await self._client.rename_file(infohash, old, new)
                     log.info("qbit: %s -> %s", old, new.rpartition("/")[2])
+                if (name := PART_RE.sub("Part_", torrent["name"])) != torrent["name"]:
+                    await self._client.rename_torrent(infohash, name)
+                    log.info("qbit: %s -> %s", torrent["name"], name)
         self._done.add(infohash)
 
 
