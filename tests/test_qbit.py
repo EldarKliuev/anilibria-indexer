@@ -13,7 +13,8 @@ from anilibria_indexer.qbit import Client, Selections, Worker, plan_priorities, 
 class FakeQbit:
     """qBittorrent WebUI that requires a login cookie."""
 
-    def __init__(self, torrents, files):
+    def __init__(self, torrents, files, login=(200, "Ok.")):
+        self.login = login
         self.torrents = torrents
         self.files = files
         self.priorities = {}
@@ -25,7 +26,8 @@ class FakeQbit:
         if path == "auth/login":
             if form != {"username": "user", "password": "test"}:
                 return httpx.Response(200, text="Fails.")
-            return httpx.Response(200, text="Ok.", headers={"Set-Cookie": "SID=1; path=/"})
+            status, text = self.login
+            return httpx.Response(status, text=text, headers={"Set-Cookie": "SID=1; path=/"})
         if request.headers.get("cookie") != "SID=1":
             return httpx.Response(403)
         infohash = form.get("hash") or request.url.params.get("hash")
@@ -142,6 +144,12 @@ def test_worker_applies_selections():
         assert fake.priorities == {"pack": {0: 0, 1: 1}}
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("login", [(200, "Ok."), (204, "")])  # qBittorrent 4.6 and 5.3
+def test_login(login):
+    fake = FakeQbit([{"hash": "x"}], {}, login)
+    assert asyncio.run(fake.client().torrents()) == [{"hash": "x"}]
 
 
 def test_worker_survives_wrong_password():

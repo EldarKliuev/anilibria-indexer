@@ -59,7 +59,8 @@ class Client:
             return
         res = await self._http.post("/api/v2/auth/login", data=self._credentials)
         res.raise_for_status()
-        if res.text.strip() != "Ok.":
+        # Success is 204 in qBittorrent 5.3 and 200 "Ok." in 4.6, which also fails with 200
+        if res.status_code != 204 and res.text.strip() != "Ok.":
             raise ValueError(f"qBittorrent login failed: {res.text.strip()[:200]}")
 
     async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
