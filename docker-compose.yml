@@ -1,0 +1,15 @@
+services:
+  anilibria-indexer:
+    image: ghcr.io/eldarkliuev/anilibria-indexer:latest
+    build: .
+    container_name: anilibria-indexer
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-3649}:${PORT:-3649}"
+    volumes:
+      - anilibria-data:/data
+
+volumes:
+  anilibria-data:

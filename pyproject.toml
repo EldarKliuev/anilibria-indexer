@@ -1,0 +1,22 @@
+[project]
+name = "anilibria-indexer"
+version = "0.1.0"
+description = "Torznab indexer for AniLibria (AniLiberty): Prowlarr, Sonarr and Radarr"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx[socks]>=0.28",
+    "uvicorn>=0.34",
+]
+
+[project.scripts]
+anilibria-indexer = "anilibria_indexer.main:run"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
