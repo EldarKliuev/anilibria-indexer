@@ -1,6 +1,7 @@
+import html
 from dataclasses import dataclass
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ApiModel(BaseModel):
@@ -25,6 +26,11 @@ class Ref(ApiModel):
 class Name(ApiModel):
     main: str = ""
     english: str = ""
+
+    @field_validator("main", "english")
+    @classmethod
+    def _unescape(cls, name: str) -> str:
+        return html.unescape(name)  # some names arrive as "Heaven&#039;s Feel"
 
 
 class Image(ApiModel):

@@ -183,7 +183,12 @@ async def _find(query: str, limit: int, offset: int, wanted: torznab.Filter) -> 
             return []  # never fall back to the unfiltered latest feed
     if query:
         return await api.search_torrents(query, config.MAX_LIMIT * 2 if wanted else limit)
-    return await api.latest_torrents(limit, offset // limit + 1 if limit else 1)
+    if not limit:
+        return []
+    page = offset // limit + 1
+    if wanted.categories and all(c // 1000 == 2 for c in wanted.categories):
+        return await api.latest_movies(limit, page)
+    return await api.latest_torrents(limit, page)
 
 
 def _request_base_url(request: Request) -> str:

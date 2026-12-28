@@ -15,6 +15,12 @@ RELEASE = {
     "mal": {"id": 47778},
     "poster": None,
 }
+MOVIE = {
+    "id": 9,
+    "name": {"english": "Suzume no Tojimari"},
+    "year": 2022,
+    "type": {"value": "MOVIE"},
+}
 
 
 @pytest.fixture
@@ -27,6 +33,10 @@ def upstream(monkeypatch):
         match request.url.path.removeprefix("/api/v1"):
             case "/anime/torrents":
                 return httpx.Response(200, json={"data": [TORRENT | {"release": RELEASE}]})
+            case "/anime/catalog/releases":
+                return httpx.Response(200, json={"data": [{"id": 9}]})
+            case "/anime/releases/9":
+                return httpx.Response(200, json=MOVIE | {"torrents": [TORRENT]})
             case "/app/search/releases":
                 return httpx.Response(200, json=[RELEASE, RELEASE | {"id": 8}])
             case "/anime/torrents/release/7":
@@ -91,8 +101,21 @@ def test_text_search_skips_releases_that_failed(web, upstream):
 
 def test_category_and_movie_filters(web, upstream):
     assert len(titles(web.get("/api?cat=2000,5070"))) == 1
-    assert titles(web.get("/api?cat=2000&cat=2040")) == []
-    assert titles(web.get("/api?t=movie")) == []
+    assert titles(web.get("/api?t=movie&q=Kimetsu")) == []
+
+
+def test_latest_movies_come_from_the_catalog(web, upstream):
+    # Radarr rejects an indexer whose movie feed is empty
+    for query in ("t=movie", "t=search&cat=2000&cat=2040"):
+        upstream.clear()
+        assert titles(web.get(f"/api?{query}&limit=50&offset=50")) == [
+            "[AniLiberty] Suzume no Tojimari (2022) [RUS][1080p]"
+        ]
+        assert upstream == [
+            "/anime/catalog/releases?page=2&limit=25&include=id"
+            "&f%5Btypes%5D=MOVIE&f%5Bsorting%5D=FRESH_AT_DESC",
+            "/anime/releases/9",
+        ]
 
 
 def test_tvdb_search(web, upstream, tvdb):

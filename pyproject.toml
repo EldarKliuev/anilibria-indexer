@@ -1,6 +1,6 @@
 [project]
 name = "anilibria-indexer"
-version = "0.1.1"
+version = "0.1.2"
 description = "Torznab indexer for AniLibria (AniLiberty): Prowlarr, Sonarr and Radarr"
 license = "MIT"
 license-files = ["LICENSE"]

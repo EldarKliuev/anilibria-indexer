@@ -18,7 +18,7 @@ import httpx
 
 from . import api, config
 from .models import Item
-from .titles import resolve_tv
+from .titles import movie_title, resolve_tv
 from .torznab import FILE_EPISODE_RE, MEDIA_EXTENSIONS
 
 log = logging.getLogger(__name__)
@@ -275,14 +275,20 @@ class Worker:
                 return  # checked again on the next run
             # The authoritative check: the hash must belong to an AniLiberty release
             item = await self._lookup(infohash)
-            if item and not item.release.is_movie:
+            name = torrent["name"]
+            if item and item.release.is_movie:
+                # Radarr cannot parse a name without a year and refuses to import the movie
+                if item.release.year and str(item.release.year) not in name:
+                    name = movie_title(item.release, item.torrent)
+            elif item:
                 tv = resolve_tv(item.release)
                 for old, new in plan_renames([f["name"] for f in files], tv.season, tv.offset):
                     await self._client.rename_file(infohash, old, new)
                     log.info("qbit: %s -> %s", old, new.rpartition("/")[2])
-                if (name := PART_RE.sub("Part_", torrent["name"])) != torrent["name"]:
-                    await self._client.rename_torrent(infohash, name)
-                    log.info("qbit: %s -> %s", torrent["name"], name)
+                name = PART_RE.sub("Part_", name)
+            if name != torrent["name"]:
+                await self._client.rename_torrent(infohash, name)
+                log.info("qbit: %s -> %s", torrent["name"], name)
         self._done.add(infohash)
 
 

@@ -61,6 +61,19 @@ async def latest_torrents(limit: int, page: int) -> list[Item]:
     return items
 
 
+async def latest_movies(limit: int, page: int) -> list[Item]:
+    """Movies are too rare in the latest torrents, so they come from the catalog."""
+    # shortcut: assumes two torrents per movie, a page with more of them is cut to the limit
+    data = await _get_object(
+        "/anime/catalog/releases",
+        page=page,
+        limit=(limit + 1) // 2,
+        include="id",
+        **{"f[types]": "MOVIE", "f[sorting]": "FRESH_AT_DESC"},
+    )
+    return await releases_by_ids([Release.model_validate(r).id for r in data.get("data") or []])
+
+
 async def search_torrents(query: str, limit: int) -> list[Item]:
     """Searches releases by name, then fetches their torrents in small parallel batches."""
     found = await _get_list("/app/search/releases", query=query)

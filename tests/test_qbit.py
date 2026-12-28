@@ -141,6 +141,26 @@ def test_worker_hides_part_number_from_sonarr(tvdb):
     assert fake.files["x"] == ["Show 2nd Season Part_2 - AniLiberty/Show_Part_2_S02E14.mkv"]
 
 
+def test_worker_adds_year_to_movie_for_radarr():
+    names = ["Suzume - AniLiberty", "Suzume (2022) - AniLiberty"]
+    fake = FakeQbit(
+        [{"hash": str(i), "name": name} for i, name in enumerate(names)],
+        {"0": ["Suzume.mkv"], "1": ["Suzume.mkv"]},
+    )
+    name = {"english": "Heaven&#039;s Feel"}
+    release = Release(name=name, year=2022, type={"value": "MOVIE"})
+
+    async def lookup(_):
+        return Item(release, Torrent(quality={"value": "1080p"}))
+
+    asyncio.run(Worker(fake.client(), Selections(), lookup).run_once())
+    assert [t["name"] for t in fake.torrents] == [
+        "[AniLiberty] Heaven's Feel (2022) [RUS][1080p]",
+        names[1],
+    ]
+    assert fake.files == {"0": ["Suzume.mkv"], "1": ["Suzume.mkv"]}
+
+
 def test_worker_applies_selections():
     fake = FakeQbit([], {"pack": ["2.mkv", "1.mkv", "3.mkv"], "other": ["a.mkv"]})
 
